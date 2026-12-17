@@ -13,10 +13,10 @@ A single-file 2048 puzzle game featuring a wenge neumorphic diamond background, 
 
 ## Run Locally
 
-Open `index.html` directly in your browser, or start a lightweight local HTTP server:
+Open `public/index.html` directly in your browser, or start a lightweight local HTTP server:
 
 ```bash
-python -m http.server 8000
+python -m http.server 8000 -d public
 ```
 
 Then visit `http://localhost:8000`.

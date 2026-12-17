@@ -1,0 +1,7 @@
+{
+  "name": "2048-game",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./public" },
+  "workers_dev": true,
+  "preview_urls": false
+}

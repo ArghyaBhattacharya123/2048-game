@@ -716,6 +716,7 @@
       let isMuted = false;
       let activeVoice = null;
       let lastMergeSoundMs = 0;
+      let lastUiClickMs = 0;
 
       function ensureAudio() {
         if (!audioCtx) {
@@ -874,20 +875,62 @@
         };
       }
 
+      function playUiClick() {
+        if (isMuted || !ensureAudio()) return;
+        const nowMs = performance.now();
+        if (nowMs - lastUiClickMs < 45) return;
+        lastUiClickMs = nowMs;
+
+        const now = audioCtx.currentTime;
+        stealActiveVoice(now);
+
+        const voiceGain = audioCtx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.exponentialRampToValueAtTime(0.28, now + 0.004);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "highpass";
+        filter.frequency.setValueAtTime(360, now);
+
+        const osc = audioCtx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(590, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.024);
+
+        osc.connect(filter);
+        filter.connect(voiceGain);
+        voiceGain.connect(masterGain);
+
+        osc.start(now);
+        osc.stop(now + 0.046);
+
+        const voice = { gain: voiceGain, oscs: [osc] };
+        activeVoice = voice;
+        osc.onended = () => {
+          if (activeVoice === voice) activeVoice = null;
+        };
+      }
+
       function toggleMute() {
         ensureAudio();
         isMuted = !isMuted;
         if (audioCtx && masterGain) {
           const now = audioCtx.currentTime;
-          if (isMuted) stealActiveVoice(now);
           masterGain.gain.cancelScheduledValues(now);
-          masterGain.gain.setValueAtTime(masterGain.gain.value, now);
-          masterGain.gain.linearRampToValueAtTime(isMuted ? 0 : MASTER_VOLUME, now + 0.015);
+          if (isMuted) {
+            stealActiveVoice(now);
+            masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+            masterGain.gain.linearRampToValueAtTime(0, now + 0.015);
+          } else {
+            masterGain.gain.setValueAtTime(MASTER_VOLUME, now);
+          }
         }
         soundBtn.classList.toggle("is-muted", isMuted);
         soundBtn.setAttribute("aria-pressed", String(isMuted));
         soundBtn.setAttribute("aria-label", isMuted ? "Unmute sound" : "Mute sound");
         soundBtn.title = isMuted ? "Sound Off" : "Sound On";
+        if (!isMuted) playUiClick();
       }
 
       const emptyGrid = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
@@ -1244,9 +1287,13 @@
 
       // Buttons
       soundBtn.addEventListener("click", toggleMute);
-      newBtn.addEventListener("click", () => { ensureAudio(); newGame(); });
-      overlayNewBtn.addEventListener("click", () => { ensureAudio(); newGame(); });
-      undoBtn.addEventListener("click", () => { ensureAudio(); undo(); });
+      newBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); newGame(); });
+      overlayNewBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); newGame(); });
+      undoBtn.addEventListener("click", () => {
+        ensureAudio();
+        if (undoSnapshot) playUiClick();
+        undo();
+      });
       keepGoingBtn.addEventListener("click", () => { ensureAudio(); setOverlay(null); });
 
       newGame();

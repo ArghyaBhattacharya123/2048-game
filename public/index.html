@@ -111,7 +111,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .brand {
@@ -147,8 +148,8 @@
 
     .stat-card {
       position: relative;
-      min-width: clamp(74px, 18vw, 92px);
-      padding: 8px 12px;
+      min-width: clamp(68px, 16vw, 84px);
+      padding: 8px 10px;
       border-radius: 14px;
       background: var(--glass-bg);
       backdrop-filter: blur(14px);
@@ -156,6 +157,10 @@
       border: 1px solid var(--glass-rim);
       box-shadow: inset 0 1px 0 rgba(255, 245, 235, 0.12), 0 8px 18px rgba(0, 0, 0, 0.24);
       text-align: center;
+    }
+
+    .stat-card.time-card {
+      min-width: clamp(82px, 19vw, 96px);
     }
 
     .stat-label {
@@ -572,11 +577,64 @@
       line-height: 1.4;
     }
 
+    .overlay-stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .overlay-stat {
+      min-width: 82px;
+      padding: 7px 11px;
+      border-radius: 12px;
+      background: rgba(255, 245, 235, 0.07);
+      border: 1px solid rgba(255, 240, 225, 0.15);
+      box-shadow: inset 0 1px 0 rgba(255, 245, 235, 0.1);
+    }
+
+    .overlay-stat-label {
+      display: block;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .overlay-stat-val {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.98rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #fff6ea;
+    }
+
     .overlay-actions {
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
       justify-content: center;
+    }
+
+    @media (max-width: 440px) {
+      .hud-top {
+        justify-content: center;
+      }
+      .brand {
+        width: 100%;
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .scores {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .stat-card {
+        flex: 1;
+      }
     }
 
     @media (max-width: 420px) {
@@ -614,6 +672,10 @@
           <span>Join to 2048</span>
         </div>
         <div class="scores">
+          <div class="stat-card time-card">
+            <span class="stat-label">Time</span>
+            <span class="stat-value" id="time-val">00:00.0</span>
+          </div>
           <div class="stat-card" id="score-card">
             <span class="stat-label">Score</span>
             <span class="stat-value" id="score-val">0</span>
@@ -660,6 +722,20 @@
         <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-hidden="true">
           <h2 id="overlay-title"></h2>
           <p id="overlay-msg"></p>
+          <div class="overlay-stats">
+            <div class="overlay-stat">
+              <span class="overlay-stat-label">Time</span>
+              <span class="overlay-stat-val" id="ov-time-val">00:00.0</span>
+            </div>
+            <div class="overlay-stat">
+              <span class="overlay-stat-label">Moves</span>
+              <span class="overlay-stat-val" id="ov-moves-val">0</span>
+            </div>
+            <div class="overlay-stat" id="ov-best-time-box" hidden>
+              <span class="overlay-stat-label">Best 2048</span>
+              <span class="overlay-stat-val" id="ov-best-time-val">--:--.-</span>
+            </div>
+          </div>
           <div class="overlay-actions">
             <button type="button" class="glass-btn primary" id="keep-going-btn" hidden>Keep Going</button>
             <button type="button" class="glass-btn primary" id="overlay-new-btn">New Game</button>
@@ -676,21 +752,31 @@
       const SIZE = 4;
       const SWIPE_THRESHOLD = 24;
 
-      // Session-only Best Score (in-memory only; resets on reload)
+      // Session-only Best Score & Best 2048 Time (in-memory only; resets on reload)
       let bestScore = 0;
+      let bestTimeMs = null;
 
       let grid = [];
       let score = 0;
+      let movesCount = 0;
       let nextId = 1;
       let hasWonRun = false;
       let overlayMode = null; // null | "win" | "gameover"
       let undoSnapshot = null;
+
+      // Speedrun timer state
+      let timerStartMs = null;
+      let elapsedMs = 0;
+      let winTimeMs = null;
+      let timerRafId = null;
+      let lastRenderedTenths = -1;
 
       // Track live DOM nodes by tile id + transient consumed nodes for commit-on-interrupt
       const tileNodes = new Map();
       let consumedNodes = [];
       let cleanupTimer = null;
 
+      const timeEl = document.getElementById("time-val");
       const scoreEl = document.getElementById("score-val");
       const bestEl = document.getElementById("best-val");
       const scoreCard = document.getElementById("score-card");
@@ -702,6 +788,10 @@
       const overlay = document.getElementById("overlay");
       const overlayTitle = document.getElementById("overlay-title");
       const overlayMsg = document.getElementById("overlay-msg");
+      const ovTimeEl = document.getElementById("ov-time-val");
+      const ovMovesEl = document.getElementById("ov-moves-val");
+      const ovBestTimeBox = document.getElementById("ov-best-time-box");
+      const ovBestTimeEl = document.getElementById("ov-best-time-val");
       const keepGoingBtn = document.getElementById("keep-going-btn");
       const overlayNewBtn = document.getElementById("overlay-new-btn");
 
@@ -1023,6 +1113,49 @@
         }
       }
 
+      function formatTime(ms) {
+        const totalTenths = Math.max(0, Math.floor(ms / 100));
+        const tenths = totalTenths % 10;
+        const totalSeconds = Math.floor(totalTenths / 10);
+        const seconds = totalSeconds % 60;
+        const minutes = Math.floor(totalSeconds / 60);
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenths}`;
+      }
+
+      function renderTimer(ms) {
+        const totalTenths = Math.max(0, Math.floor(ms / 100));
+        if (totalTenths === lastRenderedTenths) return;
+        lastRenderedTenths = totalTenths;
+        timeEl.textContent = formatTime(ms);
+      }
+
+      function stopTimer() {
+        if (timerRafId !== null) {
+          cancelAnimationFrame(timerRafId);
+          timerRafId = null;
+        }
+      }
+
+      function tickTimer() {
+        if (timerStartMs === null || winTimeMs !== null || overlayMode === "gameover") {
+          timerRafId = null;
+          return;
+        }
+        elapsedMs = performance.now() - timerStartMs;
+        renderTimer(elapsedMs);
+        timerRafId = requestAnimationFrame(tickTimer);
+      }
+
+      function startTimerIfNeeded() {
+        if (timerStartMs === null) {
+          timerStartMs = performance.now();
+          elapsedMs = 0;
+        }
+        if (timerRafId === null && winTimeMs === null) {
+          timerRafId = requestAnimationFrame(tickTimer);
+        }
+      }
+
       function setOverlay(mode) {
         overlayMode = mode;
         if (!mode) {
@@ -1030,6 +1163,15 @@
           overlay.setAttribute("aria-hidden", "true");
           keepGoingBtn.hidden = true;
           return;
+        }
+        const shownMs = winTimeMs !== null ? winTimeMs : elapsedMs;
+        ovTimeEl.textContent = formatTime(shownMs);
+        ovMovesEl.textContent = movesCount;
+        if (bestTimeMs !== null) {
+          ovBestTimeEl.textContent = formatTime(bestTimeMs);
+          ovBestTimeBox.hidden = false;
+        } else {
+          ovBestTimeBox.hidden = true;
         }
         if (mode === "win") {
           overlay.classList.add("is-visible", "is-win");
@@ -1082,7 +1224,15 @@
       }
 
       function newGame() {
+        stopTimer();
+        timerStartMs = null;
+        elapsedMs = 0;
+        winTimeMs = null;
+        lastRenderedTenths = -1;
+        renderTimer(0);
+
         score = 0;
+        movesCount = 0;
         hasWonRun = false;
         undoSnapshot = null;
         grid = emptyGrid();
@@ -1097,8 +1247,12 @@
         if (!undoSnapshot) return;
         grid = undoSnapshot.grid;
         score = undoSnapshot.score;
+        movesCount = undoSnapshot.moves;
         undoSnapshot = null;
         setOverlay(null);
+        if (winTimeMs === null && timerStartMs !== null && timerRafId === null) {
+          timerRafId = requestAnimationFrame(tickTimer);
+        }
         renderBoardFull();
         updateHud();
       }
@@ -1162,10 +1316,12 @@
         // Commit any mid-flight animations synchronously before rendering the new state
         commitInFlight();
 
-        undoSnapshot = { grid: prevGrid, score: prevScore };
+        undoSnapshot = { grid: prevGrid, score: prevScore, moves: movesCount };
         grid = next;
         score += gained;
+        movesCount += 1;
         if (score > bestScore) bestScore = score;
+        startTimerIfNeeded();
 
         const spawned = spawnRandomTile();
 
@@ -1215,9 +1371,21 @@
         // Check Win (once per run) or Game Over, and trigger blended audio
         if (!hasWonRun && merges.some(m => m.mergedTile.value === 2048)) {
           hasWonRun = true;
+          winTimeMs = timerStartMs !== null ? performance.now() - timerStartMs : 0;
+          elapsedMs = winTimeMs;
+          stopTimer();
+          renderTimer(winTimeMs);
+          if (bestTimeMs === null || winTimeMs < bestTimeMs) {
+            bestTimeMs = winTimeMs;
+          }
           setOverlay("win");
           playWinSound();
         } else if (!hasAvailableMove()) {
+          if (winTimeMs === null && timerStartMs !== null) {
+            elapsedMs = performance.now() - timerStartMs;
+            stopTimer();
+            renderTimer(elapsedMs);
+          }
           setOverlay("gameover");
           playGameOverSound();
         } else if (merges.length > 0) {

@@ -1,7 +1,6 @@
 # 2048 — Wenge & Glass
 
-[![Play Now](https://img.shields.io/badge/Play%20Now-2048--game.pages.dev-e6a91e?style=for-the-badge)](https://2048-game.pages.dev)  
-*(Live once connected on Cloudflare Pages — swap in your actual `.pages.dev` URL if needed.)*
+[![Play Now](https://img.shields.io/badge/Play%20Now-2048--game.arghyapersonalhandel.workers.dev-e6a91e?style=for-the-badge)](https://2048-game.arghyapersonalhandel.workers.dev)
 
 A single-file 2048 puzzle game featuring a wenge neumorphic diamond background, frosted glassmorphic board & buttons, glossy jewel-tone tiles (with shiny obsidian beyond 2048), water-droplet merge morphing, zoom-in spawn animations, and 150ms+ non-blocking commit-on-interrupt input.
 

@@ -217,6 +217,8 @@
       display: flex;
       gap: 8px;
       flex-shrink: 0;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .glass-btn {
@@ -539,9 +541,10 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      padding: 24px;
+      gap: 12px;
+      padding: 20px;
       text-align: center;
+      overflow-y: auto;
       background: rgba(24, 17, 14, 0.62);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
@@ -616,6 +619,166 @@
       gap: 10px;
       flex-wrap: wrap;
       justify-content: center;
+    }
+
+    .submit-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: min(100%, 310px);
+    }
+
+    .glass-input {
+      flex: 1 1 140px;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: rgba(20, 14, 11, 0.56);
+      border: 1px solid var(--glass-rim);
+      color: var(--text-main);
+      font: inherit;
+      font-size: 0.84rem;
+      outline: none;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .glass-input::placeholder {
+      color: rgba(247, 239, 230, 0.45);
+    }
+
+    .glass-input:focus {
+      border-color: rgba(255, 214, 153, 0.48);
+      background: rgba(20, 14, 11, 0.72);
+    }
+
+    .submit-status {
+      min-height: 1.1em;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .submit-status.is-ok { color: #8be0b0; }
+    .submit-status.is-err { color: #ff9c8a; }
+
+    /* Leaderboard Modal */
+    .lb-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(12px, 3vw, 24px);
+      background: rgba(16, 11, 9, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .lb-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .lb-modal {
+      width: min(100%, 540px);
+      max-height: min(84dvh, 620px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: clamp(14px, 3vw, 20px);
+      border-radius: 22px;
+      background: rgba(42, 31, 26, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-rim);
+      box-shadow:
+        0 28px 64px rgba(8, 4, 2, 0.68),
+        inset 0 1px 0 rgba(255, 245, 235, 0.14);
+    }
+
+    .lb-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .lb-header h2 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff6e6;
+    }
+
+    .lb-tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .lb-tab {
+      flex: 1;
+    }
+
+    .lb-tab.is-active {
+      background: rgba(235, 165, 82, 0.24);
+      border-color: rgba(255, 214, 153, 0.4);
+      color: #ffefd6;
+    }
+
+    .lb-table-wrap {
+      overflow: auto;
+      border-radius: 14px;
+      background: rgba(18, 12, 10, 0.45);
+      border: 1px solid rgba(255, 240, 225, 0.1);
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+    }
+
+    .lb-table th {
+      position: sticky;
+      top: 0;
+      padding: 9px 10px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(34, 25, 21, 0.94);
+      border-bottom: 1px solid rgba(255, 240, 225, 0.1);
+    }
+
+    .lb-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 240, 225, 0.06);
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .lb-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .lb-player {
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+
+    .lb-empty {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--text-muted);
     }
 
     @media (max-width: 440px) {
@@ -703,6 +866,7 @@
               </g>
             </svg>
           </button>
+          <button type="button" class="glass-btn" id="leaderboard-btn">Top 100</button>
           <button type="button" class="glass-btn" id="undo-btn" disabled>Undo</button>
           <button type="button" class="glass-btn primary" id="new-btn">New Game</button>
         </div>
@@ -736,6 +900,11 @@
               <span class="overlay-stat-val" id="ov-best-time-val">--:--.-</span>
             </div>
           </div>
+          <form class="submit-row" id="submit-form" novalidate>
+            <input type="text" class="glass-input" id="guest-name-input" minlength="2" maxlength="16" placeholder="Guest name (2-16)" autocomplete="off" aria-label="Guest name" />
+            <button type="submit" class="glass-btn primary" id="submit-score-btn">Submit Score</button>
+          </form>
+          <p class="submit-status" id="submit-status" role="status"></p>
           <div class="overlay-actions">
             <button type="button" class="glass-btn primary" id="keep-going-btn" hidden>Keep Going</button>
             <button type="button" class="glass-btn primary" id="overlay-new-btn">New Game</button>
@@ -744,6 +913,36 @@
       </div>
     </section>
   </main>
+
+  <div class="lb-backdrop" id="lb-backdrop" role="dialog" aria-modal="true" aria-labelledby="lb-title" aria-hidden="true">
+    <div class="lb-modal">
+      <div class="lb-header">
+        <h2 id="lb-title">Global Top 100</h2>
+        <button type="button" class="glass-btn" id="lb-close-btn">Close</button>
+      </div>
+      <div class="lb-tabs" role="tablist">
+        <button type="button" class="glass-btn lb-tab is-active" id="lb-tab-score" role="tab" aria-selected="true" data-mode="score">Top Score</button>
+        <button type="button" class="glass-btn lb-tab" id="lb-tab-time" role="tab" aria-selected="false" data-mode="time">Fastest 2048</button>
+      </div>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Score</th>
+              <th>Tile</th>
+              <th>Moves</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="lb-body">
+            <tr><td class="lb-empty" colspan="6">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <script>
     (() => {
@@ -761,8 +960,12 @@
       let movesCount = 0;
       let nextId = 1;
       let hasWonRun = false;
+      let hasSubmittedRun = false;
+      let lastGuestName = "";
       let overlayMode = null; // null | "win" | "gameover"
       let undoSnapshot = null;
+      let isLeaderboardOpen = false;
+      let leaderboardMode = "score";
 
       // Speedrun timer state
       let timerStartMs = null;
@@ -781,6 +984,7 @@
       const bestEl = document.getElementById("best-val");
       const scoreCard = document.getElementById("score-card");
       const soundBtn = document.getElementById("sound-btn");
+      const leaderboardBtn = document.getElementById("leaderboard-btn");
       const undoBtn = document.getElementById("undo-btn");
       const newBtn = document.getElementById("new-btn");
       const boardWrap = document.getElementById("board-wrap");
@@ -792,8 +996,17 @@
       const ovMovesEl = document.getElementById("ov-moves-val");
       const ovBestTimeBox = document.getElementById("ov-best-time-box");
       const ovBestTimeEl = document.getElementById("ov-best-time-val");
+      const submitForm = document.getElementById("submit-form");
+      const guestNameInput = document.getElementById("guest-name-input");
+      const submitScoreBtn = document.getElementById("submit-score-btn");
+      const submitStatusEl = document.getElementById("submit-status");
       const keepGoingBtn = document.getElementById("keep-going-btn");
       const overlayNewBtn = document.getElementById("overlay-new-btn");
+      const lbBackdrop = document.getElementById("lb-backdrop");
+      const lbCloseBtn = document.getElementById("lb-close-btn");
+      const lbTabScore = document.getElementById("lb-tab-score");
+      const lbTabTime = document.getElementById("lb-tab-time");
+      const lbBody = document.getElementById("lb-body");
 
       // Procedural Web Audio (lazy init, master gain + compressor, anti-spam voice stealing)
       const MASTER_VOLUME = 0.2;
@@ -1173,6 +1386,14 @@
         } else {
           ovBestTimeBox.hidden = true;
         }
+        if (lastGuestName && !guestNameInput.value) {
+          guestNameInput.value = lastGuestName;
+        }
+        submitScoreBtn.disabled = hasSubmittedRun;
+        if (hasSubmittedRun && !submitStatusEl.textContent) {
+          submitStatusEl.textContent = "Score already submitted for this run.";
+          submitStatusEl.className = "submit-status is-ok";
+        }
         if (mode === "win") {
           overlay.classList.add("is-visible", "is-win");
           overlayTitle.textContent = "You reached 2048!";
@@ -1223,6 +1444,152 @@
         return grid.map(row => row.map(t => (t ? { id: t.id, value: t.value, row: t.row, col: t.col } : null)));
       }
 
+      function getHighestTile() {
+        let highest = 2;
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            if (grid[r][c] && grid[r][c].value > highest) {
+              highest = grid[r][c].value;
+            }
+          }
+        }
+        return highest;
+      }
+
+      function renderLeaderboardMessage(message) {
+        lbBody.textContent = "";
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.className = "lb-empty";
+        td.colSpan = 6;
+        td.textContent = message;
+        tr.appendChild(td);
+        lbBody.appendChild(tr);
+      }
+
+      async function loadLeaderboard(mode) {
+        renderLeaderboardMessage("Loading...");
+        try {
+          const res = await fetch(`/api/leaderboard?mode=${encodeURIComponent(mode)}`);
+          const data = await res.json();
+          if (!res.ok) {
+            renderLeaderboardMessage(data && data.error ? data.error : "Unable to load leaderboard.");
+            return;
+          }
+          const entries = Array.isArray(data.entries) ? data.entries : [];
+          if (entries.length === 0) {
+            renderLeaderboardMessage(
+              mode === "time"
+                ? "No 2048 completions recorded yet."
+                : "No scores recorded yet — be the first!"
+            );
+            return;
+          }
+          lbBody.textContent = "";
+          entries.forEach((entry, idx) => {
+            const tr = document.createElement("tr");
+            const rankTd = document.createElement("td");
+            rankTd.textContent = String(idx + 1);
+
+            const nameTd = document.createElement("td");
+            nameTd.className = "lb-player";
+            nameTd.textContent = String(entry.display_name || "Guest");
+
+            const scoreTd = document.createElement("td");
+            scoreTd.textContent = String(entry.score ?? 0);
+
+            const tileTd = document.createElement("td");
+            tileTd.textContent = String(entry.best_tile ?? 2);
+
+            const movesTd = document.createElement("td");
+            movesTd.textContent = String(entry.moves ?? 0);
+
+            const timeTd = document.createElement("td");
+            timeTd.textContent = formatTime(Number(entry.time_ms) || 0);
+
+            tr.append(rankTd, nameTd, scoreTd, tileTd, movesTd, timeTd);
+            lbBody.appendChild(tr);
+          });
+        } catch {
+          renderLeaderboardMessage("Network error while loading leaderboard.");
+        }
+      }
+
+      function setLeaderboardTab(mode) {
+        leaderboardMode = mode;
+        const isScore = mode === "score";
+        lbTabScore.classList.toggle("is-active", isScore);
+        lbTabTime.classList.toggle("is-active", !isScore);
+        lbTabScore.setAttribute("aria-selected", String(isScore));
+        lbTabTime.setAttribute("aria-selected", String(!isScore));
+        loadLeaderboard(mode);
+      }
+
+      function openLeaderboard() {
+        isLeaderboardOpen = true;
+        lbBackdrop.classList.add("is-open");
+        lbBackdrop.setAttribute("aria-hidden", "false");
+        setLeaderboardTab(leaderboardMode);
+      }
+
+      function closeLeaderboard() {
+        if (!isLeaderboardOpen) return;
+        isLeaderboardOpen = false;
+        lbBackdrop.classList.remove("is-open");
+        lbBackdrop.setAttribute("aria-hidden", "true");
+      }
+
+      async function handleScoreSubmit(e) {
+        e.preventDefault();
+        ensureAudio();
+        playUiClick();
+        if (hasSubmittedRun) return;
+
+        const name = guestNameInput.value.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+        if (name.length < 2 || name.length > 16) {
+          submitStatusEl.textContent = "Enter a guest name (2-16 characters).";
+          submitStatusEl.className = "submit-status is-err";
+          guestNameInput.focus();
+          return;
+        }
+
+        const runTimeMs = Math.round(winTimeMs !== null ? winTimeMs : elapsedMs);
+        lastGuestName = name;
+        submitScoreBtn.disabled = true;
+        submitStatusEl.textContent = "Submitting...";
+        submitStatusEl.className = "submit-status";
+
+        try {
+          const res = await fetch("/api/submit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              display_name: name,
+              score,
+              best_tile: getHighestTile(),
+              moves: movesCount,
+              time_ms: runTimeMs
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            submitScoreBtn.disabled = false;
+            submitStatusEl.textContent = data && data.error ? data.error : "Submit failed.";
+            submitStatusEl.className = "submit-status is-err";
+            return;
+          }
+          hasSubmittedRun = true;
+          submitStatusEl.textContent = data.rank
+            ? `Submitted! Current Score Rank: #${data.rank}`
+            : "Submitted to Top 100!";
+          submitStatusEl.className = "submit-status is-ok";
+        } catch {
+          submitScoreBtn.disabled = false;
+          submitStatusEl.textContent = "Network error while submitting.";
+          submitStatusEl.className = "submit-status is-err";
+        }
+      }
+
       function newGame() {
         stopTimer();
         timerStartMs = null;
@@ -1234,6 +1601,10 @@
         score = 0;
         movesCount = 0;
         hasWonRun = false;
+        hasSubmittedRun = false;
+        submitScoreBtn.disabled = false;
+        submitStatusEl.textContent = "";
+        submitStatusEl.className = "submit-status";
         undoSnapshot = null;
         grid = emptyGrid();
         setOverlay(null);
@@ -1415,6 +1786,14 @@
 
       window.addEventListener("keydown", (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Escape" && isLeaderboardOpen) {
+          ensureAudio();
+          playUiClick();
+          closeLeaderboard();
+          return;
+        }
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+        if (isLeaderboardOpen) return;
         if (e.key.startsWith("Arrow")) e.preventDefault();
         if (e.repeat) return;
         const dir = KEY_TO_DIR[e.key];
@@ -1431,7 +1810,7 @@
 
       boardWrap.addEventListener("pointerdown", (e) => {
         ensureAudio();
-        if (overlayMode || activePointerId !== null) return;
+        if (overlayMode || isLeaderboardOpen || activePointerId !== null) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         activePointerId = e.pointerId;
         startX = e.clientX;
@@ -1455,6 +1834,20 @@
 
       // Buttons
       soundBtn.addEventListener("click", toggleMute);
+      leaderboardBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); openLeaderboard(); });
+      lbCloseBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); closeLeaderboard(); });
+      lbBackdrop.addEventListener("click", (e) => {
+        if (e.target === lbBackdrop) { ensureAudio(); playUiClick(); closeLeaderboard(); }
+      });
+      lbTabScore.addEventListener("click", () => {
+        ensureAudio();
+        if (leaderboardMode !== "score") { playUiClick(); setLeaderboardTab("score"); }
+      });
+      lbTabTime.addEventListener("click", () => {
+        ensureAudio();
+        if (leaderboardMode !== "time") { playUiClick(); setLeaderboardTab("time"); }
+      });
+      submitForm.addEventListener("submit", handleScoreSubmit);
       newBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); newGame(); });
       overlayNewBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); newGame(); });
       undoBtn.addEventListener("click", () => {

@@ -1,7 +1,15 @@
 {
   "name": "2048-game",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-17",
-  "assets": { "directory": "./public" },
+  "assets": { "directory": "./public", "binding": "ASSETS" },
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "2048-leaderboard",
+      "database_id": "0fa49e5b-fe13-4a3a-ab40-d9003029e414"
+    }
+  ]
 }

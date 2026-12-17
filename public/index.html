@@ -951,9 +951,13 @@
       const SIZE = 4;
       const SWIPE_THRESHOLD = 24;
 
-      // Session-only Best Score & Best 2048 Time (in-memory only; resets on reload)
+      // Session-only Best Score, Best 2048 Time & Submitted Personal Best (in-memory only)
       let bestScore = 0;
       let bestTimeMs = null;
+      let bestSubmittedScore = 0;
+      let bestSubmittedTime = null;
+      let sessionPlayerToken = null;
+      const PLAYER_TOKEN_KEY = "2048_player_token";
 
       let grid = [];
       let score = 0;
@@ -1393,10 +1397,22 @@
         if (lastGuestName && !guestNameInput.value) {
           guestNameInput.value = lastGuestName;
         }
-        submitScoreBtn.disabled = hasSubmittedRun || isSubmitting;
-        if (hasSubmittedRun && !submitStatusEl.textContent) {
-          submitStatusEl.textContent = "Score already submitted for this run.";
-          submitStatusEl.className = "submit-status is-ok";
+        const runTimeMs = Math.round(shownMs);
+        const canBeatPb = isBetterThanSessionBest(score, getHighestTile(), runTimeMs);
+        if (hasSubmittedRun) {
+          submitScoreBtn.disabled = true;
+          if (!submitStatusEl.textContent) {
+            submitStatusEl.textContent = "Score already submitted for this run.";
+            submitStatusEl.className = "submit-status is-ok";
+          }
+        } else if (isSubmitting) {
+          submitScoreBtn.disabled = true;
+        } else if (!canBeatPb) {
+          submitScoreBtn.disabled = true;
+          submitStatusEl.textContent = "Not a new personal best \u2014 beat your record to submit.";
+          submitStatusEl.className = "submit-status";
+        } else {
+          submitScoreBtn.disabled = false;
         }
         if (mode === "win") {
           overlay.classList.add("is-visible", "is-win");
@@ -1555,11 +1571,67 @@
         lbBackdrop.setAttribute("aria-hidden", "true");
       }
 
+      function generateFallbackToken() {
+        if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+          const bytes = new Uint8Array(16);
+          window.crypto.getRandomValues(bytes);
+          return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+        }
+        const partA = Date.now().toString(36);
+        const partB = Math.random().toString(36).slice(2);
+        const partC = Math.random().toString(36).slice(2);
+        return (partA + partB + partC).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32).padEnd(24, "0");
+      }
+
+      function getPlayerToken() {
+        if (sessionPlayerToken) return sessionPlayerToken;
+        try {
+          const stored = window.localStorage ? window.localStorage.getItem(PLAYER_TOKEN_KEY) : null;
+          if (stored && /^[A-Za-z0-9_-]{16,64}$/.test(stored)) {
+            sessionPlayerToken = stored;
+            return sessionPlayerToken;
+          }
+        } catch (_) {}
+
+        let token = "";
+        try {
+          if (window.crypto && typeof window.crypto.randomUUID === "function") {
+            token = window.crypto.randomUUID();
+          }
+        } catch (_) {}
+        if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+          token = generateFallbackToken();
+        }
+        sessionPlayerToken = token;
+        try {
+          if (window.localStorage) window.localStorage.setItem(PLAYER_TOKEN_KEY, token);
+        } catch (_) {}
+        return sessionPlayerToken;
+      }
+
+      function isBetterThanSessionBest(runScore, runBestTile, runTimeMs) {
+        if (bestSubmittedScore === 0 && bestSubmittedTime === null) return true;
+        if (runScore > bestSubmittedScore) return true;
+        if (runBestTile >= 2048 && (bestSubmittedTime === null || runTimeMs < bestSubmittedTime)) {
+          return true;
+        }
+        return false;
+      }
+
       async function handleScoreSubmit(e) {
         e.preventDefault();
         ensureAudio();
         playUiClick();
         if (hasSubmittedRun || isSubmitting) return;
+
+        const runBestTile = getHighestTile();
+        const runTimeMs = Math.round(winTimeMs !== null ? winTimeMs : elapsedMs);
+        if (!isBetterThanSessionBest(score, runBestTile, runTimeMs)) {
+          submitScoreBtn.disabled = true;
+          submitStatusEl.textContent = "Not a new personal best \u2014 beat your record to submit.";
+          submitStatusEl.className = "submit-status";
+          return;
+        }
 
         const name = guestNameInput.value.normalize("NFC").replace(/[\u0000-\u001F\u007F]/g, "").trim();
         if (name.length < 2 || name.length > 16) {
@@ -1570,7 +1642,7 @@
         }
 
         const submitRunId = runId;
-        const runTimeMs = Math.round(winTimeMs !== null ? winTimeMs : elapsedMs);
+        const playerToken = getPlayerToken();
         lastGuestName = name;
         isSubmitting = true;
         submitScoreBtn.disabled = true;
@@ -1584,9 +1656,10 @@
             body: JSON.stringify({
               display_name: name,
               score,
-              best_tile: getHighestTile(),
+              best_tile: runBestTile,
               moves: movesCount,
-              time_ms: runTimeMs
+              time_ms: runTimeMs,
+              player_token: playerToken
             })
           });
           const data = await res.json();
@@ -1599,6 +1672,11 @@
             return;
           }
           hasSubmittedRun = true;
+          bestSubmittedScore = Math.max(bestSubmittedScore, score);
+          if (runBestTile >= 2048) {
+            bestSubmittedTime =
+              bestSubmittedTime === null ? runTimeMs : Math.min(bestSubmittedTime, runTimeMs);
+          }
           submitScoreBtn.disabled = true;
           submitStatusEl.textContent = data.rank
             ? `Submitted! Current Score Rank: #${data.rank}`

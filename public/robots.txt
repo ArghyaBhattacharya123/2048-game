@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://2048-game.arghyapersonalhandel.workers.dev/sitemap.xml

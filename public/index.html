@@ -961,11 +961,15 @@
       let nextId = 1;
       let hasWonRun = false;
       let hasSubmittedRun = false;
+      let isSubmitting = false;
+      let runId = 0;
       let lastGuestName = "";
       let overlayMode = null; // null | "win" | "gameover"
       let undoSnapshot = null;
       let isLeaderboardOpen = false;
       let leaderboardMode = "score";
+      let leaderboardReqSeq = 0;
+      let leaderboardAbort = null;
 
       // Speedrun timer state
       let timerStartMs = null;
@@ -1315,7 +1319,7 @@
       function updateHud(delta = 0) {
         scoreEl.textContent = score;
         bestEl.textContent = bestScore;
-        undoBtn.disabled = undoSnapshot === null;
+        undoBtn.disabled = undoSnapshot === null || hasWonRun;
 
         if (delta > 0) {
           const pop = document.createElement("span");
@@ -1389,7 +1393,7 @@
         if (lastGuestName && !guestNameInput.value) {
           guestNameInput.value = lastGuestName;
         }
-        submitScoreBtn.disabled = hasSubmittedRun;
+        submitScoreBtn.disabled = hasSubmittedRun || isSubmitting;
         if (hasSubmittedRun && !submitStatusEl.textContent) {
           submitStatusEl.textContent = "Score already submitted for this run.";
           submitStatusEl.className = "submit-status is-ok";
@@ -1468,10 +1472,20 @@
       }
 
       async function loadLeaderboard(mode) {
+        const reqSeq = ++leaderboardReqSeq;
+        if (leaderboardAbort) {
+          leaderboardAbort.abort();
+          leaderboardAbort = null;
+        }
+        const controller = typeof AbortController === "function" ? new AbortController() : null;
+        leaderboardAbort = controller;
+
         renderLeaderboardMessage("Loading...");
         try {
-          const res = await fetch(`/api/leaderboard?mode=${encodeURIComponent(mode)}`);
+          const opts = controller ? { signal: controller.signal } : undefined;
+          const res = await fetch(`/api/leaderboard?mode=${encodeURIComponent(mode)}`, opts);
           const data = await res.json();
+          if (reqSeq !== leaderboardReqSeq) return;
           if (!res.ok) {
             renderLeaderboardMessage(data && data.error ? data.error : "Unable to load leaderboard.");
             return;
@@ -1510,7 +1524,9 @@
             tr.append(rankTd, nameTd, scoreTd, tileTd, movesTd, timeTd);
             lbBody.appendChild(tr);
           });
-        } catch {
+        } catch (err) {
+          if (reqSeq !== leaderboardReqSeq) return;
+          if (err && err.name === "AbortError") return;
           renderLeaderboardMessage("Network error while loading leaderboard.");
         }
       }
@@ -1543,9 +1559,9 @@
         e.preventDefault();
         ensureAudio();
         playUiClick();
-        if (hasSubmittedRun) return;
+        if (hasSubmittedRun || isSubmitting) return;
 
-        const name = guestNameInput.value.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+        const name = guestNameInput.value.normalize("NFC").replace(/[\u0000-\u001F\u007F]/g, "").trim();
         if (name.length < 2 || name.length > 16) {
           submitStatusEl.textContent = "Enter a guest name (2-16 characters).";
           submitStatusEl.className = "submit-status is-err";
@@ -1553,8 +1569,10 @@
           return;
         }
 
+        const submitRunId = runId;
         const runTimeMs = Math.round(winTimeMs !== null ? winTimeMs : elapsedMs);
         lastGuestName = name;
+        isSubmitting = true;
         submitScoreBtn.disabled = true;
         submitStatusEl.textContent = "Submitting...";
         submitStatusEl.className = "submit-status";
@@ -1572,6 +1590,8 @@
             })
           });
           const data = await res.json();
+          if (submitRunId !== runId) return;
+          isSubmitting = false;
           if (!res.ok || !data.ok) {
             submitScoreBtn.disabled = false;
             submitStatusEl.textContent = data && data.error ? data.error : "Submit failed.";
@@ -1579,11 +1599,14 @@
             return;
           }
           hasSubmittedRun = true;
+          submitScoreBtn.disabled = true;
           submitStatusEl.textContent = data.rank
             ? `Submitted! Current Score Rank: #${data.rank}`
             : "Submitted to Top 100!";
           submitStatusEl.className = "submit-status is-ok";
         } catch {
+          if (submitRunId !== runId) return;
+          isSubmitting = false;
           submitScoreBtn.disabled = false;
           submitStatusEl.textContent = "Network error while submitting.";
           submitStatusEl.className = "submit-status is-err";
@@ -1591,6 +1614,7 @@
       }
 
       function newGame() {
+        runId += 1;
         stopTimer();
         timerStartMs = null;
         elapsedMs = 0;
@@ -1602,6 +1626,7 @@
         movesCount = 0;
         hasWonRun = false;
         hasSubmittedRun = false;
+        isSubmitting = false;
         submitScoreBtn.disabled = false;
         submitStatusEl.textContent = "";
         submitStatusEl.className = "submit-status";
@@ -1615,7 +1640,7 @@
       }
 
       function undo() {
-        if (!undoSnapshot) return;
+        if (!undoSnapshot || hasWonRun) return;
         grid = undoSnapshot.grid;
         score = undoSnapshot.score;
         movesCount = undoSnapshot.moves;
@@ -1742,6 +1767,8 @@
         // Check Win (once per run) or Game Over, and trigger blended audio
         if (!hasWonRun && merges.some(m => m.mergedTile.value === 2048)) {
           hasWonRun = true;
+          undoSnapshot = null;
+          undoBtn.disabled = true;
           winTimeMs = timerStartMs !== null ? performance.now() - timerStartMs : 0;
           elapsedMs = winTimeMs;
           stopTimer();
@@ -1852,7 +1879,7 @@
       overlayNewBtn.addEventListener("click", () => { ensureAudio(); playUiClick(); newGame(); });
       undoBtn.addEventListener("click", () => {
         ensureAudio();
-        if (undoSnapshot) playUiClick();
+        if (undoSnapshot && !hasWonRun) playUiClick();
         undo();
       });
       keepGoingBtn.addEventListener("click", () => { ensureAudio(); setOverlay(null); });

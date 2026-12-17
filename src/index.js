@@ -1,6 +1,11 @@
+const ALLOWED_ORIGIN = "https://2048-game.arghyapersonalhandel.workers.dev";
+const MAX_BODY_BYTES = 2048;
+const MAX_TIME_MS = 7 * 24 * 60 * 60 * 1000;
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "no-store"
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff"
 };
 
 function jsonResponse(data, status = 200) {
@@ -8,12 +13,47 @@ function jsonResponse(data, status = 200) {
 }
 
 function isPowerOfTwo(n) {
-  return Number.isSafeInteger(n) && n >= 2 && n <= 131072 && (n & (n - 1)) === 0;
+  if (!Number.isSafeInteger(n) || n < 2) return false;
+  return Number.isInteger(Math.log2(n));
 }
 
 function sanitizeDisplayName(raw) {
   if (typeof raw !== "string") return "";
-  return raw.replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  return raw.normalize("NFC").replace(/[\u0000-\u001F\u007F]/g, "").trim();
+}
+
+async function readJsonLimited(request) {
+  if (!request.body) {
+    return { error: "Invalid JSON payload.", status: 400 };
+  }
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      return { error: "Payload too large.", status: 413 };
+    }
+    chunks.push(value);
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const text = new TextDecoder().decode(combined);
+    return { body: JSON.parse(text) };
+  } catch {
+    return { error: "Invalid JSON payload.", status: 400 };
+  }
 }
 
 async function handleGetLeaderboard(url, env) {
@@ -27,13 +67,30 @@ async function handleGetLeaderboard(url, env) {
   return jsonResponse({ entries: results || [] });
 }
 
-async function handleSubmit(request, env) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ error: "Invalid JSON payload." }, 400);
+async function handleSubmit(request, url, env) {
+  const origin = request.headers.get("Origin");
+  if (origin !== null && origin !== ALLOWED_ORIGIN && origin !== url.origin) {
+    return jsonResponse({ error: "Forbidden origin." }, 403);
   }
+
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().trimStart().startsWith("application/json")) {
+    return jsonResponse({ error: "Unsupported Media Type: expected application/json." }, 415);
+  }
+
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader);
+    if (!Number.isFinite(contentLength) || contentLength < 0 || contentLength > MAX_BODY_BYTES) {
+      return jsonResponse({ error: "Payload too large." }, 413);
+    }
+  }
+
+  const parsed = await readJsonLimited(request);
+  if (parsed.error) {
+    return jsonResponse({ error: parsed.error }, parsed.status);
+  }
+  const body = parsed.body;
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return jsonResponse({ error: "Request body must be a JSON object." }, 400);
@@ -58,11 +115,11 @@ async function handleSubmit(request, env) {
   if (!Number.isSafeInteger(moves) || moves < 1 || moves > 1000000) {
     return jsonResponse({ error: "Moves must be a positive integer." }, 400);
   }
-  if (!Number.isSafeInteger(timeMs) || timeMs < 500) {
-    return jsonResponse({ error: "Run time must be at least 500ms." }, 400);
+  if (!Number.isSafeInteger(timeMs) || timeMs < 500 || timeMs > MAX_TIME_MS) {
+    return jsonResponse({ error: "Run time must be between 500ms and 7 days." }, 400);
   }
 
-  // Anti-cheat sanity checks: speed floor (40ms/move) and theoretical board/score bounds
+  // Anti-cheat sanity checks: speed floor (40ms/move) and generous cumulative bounds
   if (timeMs < moves * 40) {
     return jsonResponse({ error: "Run rejected by timing sanity check." }, 400);
   }
@@ -70,7 +127,7 @@ async function handleSubmit(request, env) {
   if (bestTile > maxBoardSum) {
     return jsonResponse({ error: "Run rejected: impossible tile for move count." }, 400);
   }
-  const maxPossibleScore = maxBoardSum * Math.max(2, Math.ceil(Math.log2(maxBoardSum)));
+  const maxPossibleScore = moves * maxBoardSum;
   if (score > maxPossibleScore) {
     return jsonResponse({ error: "Run rejected: impossible score for move count." }, 400);
   }
@@ -126,7 +183,7 @@ export default {
         return jsonResponse({ error: "Method not allowed." }, 405);
       }
       try {
-        return await handleSubmit(request, env);
+        return await handleSubmit(request, url, env);
       } catch {
         return jsonResponse({ error: "Failed to submit score." }, 500);
       }

@@ -964,6 +964,7 @@
       let movesCount = 0;
       let nextId = 1;
       let hasWonRun = false;
+      let isNewFastest2048Run = false;
       let hasSubmittedRun = false;
       let isSubmitting = false;
       let runId = 0;
@@ -1610,6 +1611,10 @@
       }
 
       function isBetterThanSessionBest(runScore, runBestTile, runTimeMs) {
+        const displayedBest = Math.max(bestScore, Number(bestEl.textContent) || 0);
+        if (runScore < displayedBest && !isNewFastest2048Run) {
+          return false;
+        }
         if (bestSubmittedScore === 0 && bestSubmittedTime === null) return true;
         if (runScore > bestSubmittedScore) return true;
         if (runBestTile >= 2048 && (bestSubmittedTime === null || runTimeMs < bestSubmittedTime)) {
@@ -1703,6 +1708,7 @@
         score = 0;
         movesCount = 0;
         hasWonRun = false;
+        isNewFastest2048Run = false;
         hasSubmittedRun = false;
         isSubmitting = false;
         submitScoreBtn.disabled = false;
@@ -1853,6 +1859,7 @@
           renderTimer(winTimeMs);
           if (bestTimeMs === null || winTimeMs < bestTimeMs) {
             bestTimeMs = winTimeMs;
+            isNewFastest2048Run = true;
           }
           setOverlay("win");
           playWinSound();

@@ -256,6 +256,28 @@
       background: rgba(235, 165, 82, 0.28);
     }
 
+    .glass-btn.icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 9px 11px;
+    }
+
+    .sound-icon {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sound-btn-off { display: none; }
+    .glass-btn.is-muted { opacity: 0.68; }
+    .glass-btn.is-muted .sound-btn-on { display: none; }
+    .glass-btn.is-muted .sound-btn-off { display: inline; }
+
     /* Board Container (Glassmorphism) */
     .board-wrap {
       position: relative;
@@ -606,6 +628,19 @@
       <div class="hud-controls">
         <p class="hint">Arrow keys, WASD, or swipe to slide tiles</p>
         <div class="btn-row">
+          <button type="button" class="glass-btn icon-btn" id="sound-btn" aria-pressed="false" aria-label="Mute sound" title="Sound On">
+            <svg class="sound-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+              <g class="sound-btn-on">
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </g>
+              <g class="sound-btn-off">
+                <line x1="22" y1="9" x2="16" y2="15"></line>
+                <line x1="16" y1="9" x2="22" y2="15"></line>
+              </g>
+            </svg>
+          </button>
           <button type="button" class="glass-btn" id="undo-btn" disabled>Undo</button>
           <button type="button" class="glass-btn primary" id="new-btn">New Game</button>
         </div>
@@ -659,6 +694,7 @@
       const scoreEl = document.getElementById("score-val");
       const bestEl = document.getElementById("best-val");
       const scoreCard = document.getElementById("score-card");
+      const soundBtn = document.getElementById("sound-btn");
       const undoBtn = document.getElementById("undo-btn");
       const newBtn = document.getElementById("new-btn");
       const boardWrap = document.getElementById("board-wrap");
@@ -668,6 +704,191 @@
       const overlayMsg = document.getElementById("overlay-msg");
       const keepGoingBtn = document.getElementById("keep-going-btn");
       const overlayNewBtn = document.getElementById("overlay-new-btn");
+
+      // Procedural Web Audio (lazy init, master gain + compressor, anti-spam voice stealing)
+      const MASTER_VOLUME = 0.2;
+      const SOUND_COOLDOWN_MS = 55;
+      const PENTATONIC = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+
+      let audioCtx = null;
+      let masterGain = null;
+      let compressor = null;
+      let isMuted = false;
+      let activeVoice = null;
+      let lastMergeSoundMs = 0;
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          audioCtx = new Ctx();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = isMuted ? 0 : MASTER_VOLUME;
+
+          compressor = audioCtx.createDynamicsCompressor();
+          compressor.threshold.value = -18;
+          compressor.knee.value = 18;
+          compressor.ratio.value = 6;
+          compressor.attack.value = 0.003;
+          compressor.release.value = 0.12;
+
+          masterGain.connect(compressor);
+          compressor.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function stealActiveVoice(now) {
+        if (!activeVoice) return;
+        const { gain, oscs } = activeVoice;
+        activeVoice = null;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+        for (const osc of oscs) {
+          try { osc.stop(now + 0.03); } catch (_) {}
+        }
+      }
+
+      function playMergeSound(maxValue, mergeCount) {
+        if (isMuted || !ensureAudio()) return;
+        const nowMs = performance.now();
+        if (nowMs - lastMergeSoundMs < SOUND_COOLDOWN_MS) return;
+        lastMergeSoundMs = nowMs;
+
+        const now = audioCtx.currentTime;
+        stealActiveVoice(now);
+
+        const idx = Math.min(Math.max(Math.round(Math.log2(maxValue)) - 2, 0), PENTATONIC.length - 1);
+        const freq = PENTATONIC[idx];
+
+        const voiceGain = audioCtx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.exponentialRampToValueAtTime(0.62, now + 0.008);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.165);
+        voiceGain.connect(masterGain);
+
+        const oscs = [];
+        const lead = audioCtx.createOscillator();
+        lead.type = "sine";
+        lead.frequency.setValueAtTime(freq * 0.78, now);
+        lead.frequency.exponentialRampToValueAtTime(freq, now + 0.045);
+        lead.connect(voiceGain);
+        lead.start(now);
+        lead.stop(now + 0.17);
+        oscs.push(lead);
+
+        const bodyGain = audioCtx.createGain();
+        bodyGain.gain.value = 0.22;
+        bodyGain.connect(voiceGain);
+        const body = audioCtx.createOscillator();
+        body.type = "triangle";
+        body.frequency.setValueAtTime(freq * 0.85, now);
+        body.frequency.exponentialRampToValueAtTime(freq, now + 0.045);
+        body.connect(bodyGain);
+        body.start(now);
+        body.stop(now + 0.17);
+        oscs.push(body);
+
+        if (mergeCount > 1) {
+          const fifthGain = audioCtx.createGain();
+          fifthGain.gain.value = 0.18;
+          fifthGain.connect(voiceGain);
+          const fifth = audioCtx.createOscillator();
+          fifth.type = "sine";
+          fifth.frequency.setValueAtTime(freq * 1.5 * 0.86, now);
+          fifth.frequency.exponentialRampToValueAtTime(freq * 1.5, now + 0.045);
+          fifth.connect(fifthGain);
+          fifth.start(now);
+          fifth.stop(now + 0.17);
+          oscs.push(fifth);
+        }
+
+        const voice = { gain: voiceGain, oscs };
+        activeVoice = voice;
+        lead.onended = () => {
+          if (activeVoice === voice) activeVoice = null;
+        };
+      }
+
+      function playWinSound() {
+        if (isMuted || !ensureAudio()) return;
+        const now = audioCtx.currentTime;
+        stealActiveVoice(now);
+
+        const voiceGain = audioCtx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.exponentialRampToValueAtTime(0.55, now + 0.045);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+        voiceGain.connect(masterGain);
+
+        const notes = [523.25, 659.25, 783.99];
+        const oscs = [];
+        notes.forEach((freq, i) => {
+          const start = now + i * 0.025;
+          const noteGain = audioCtx.createGain();
+          noteGain.gain.value = i === 0 ? 0.45 : 0.32;
+          noteGain.connect(voiceGain);
+          const osc = audioCtx.createOscillator();
+          osc.type = i === 1 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(freq, start);
+          osc.connect(noteGain);
+          osc.start(start);
+          osc.stop(now + 0.54);
+          oscs.push(osc);
+        });
+
+        const voice = { gain: voiceGain, oscs };
+        activeVoice = voice;
+        oscs[oscs.length - 1].onended = () => {
+          if (activeVoice === voice) activeVoice = null;
+        };
+      }
+
+      function playGameOverSound() {
+        if (isMuted || !ensureAudio()) return;
+        const now = audioCtx.currentTime;
+        stealActiveVoice(now);
+
+        const voiceGain = audioCtx.createGain();
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.exponentialRampToValueAtTime(0.55, now + 0.012);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+        voiceGain.connect(masterGain);
+
+        const osc = audioCtx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(138, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.18);
+        osc.connect(voiceGain);
+        osc.start(now);
+        osc.stop(now + 0.21);
+
+        const voice = { gain: voiceGain, oscs: [osc] };
+        activeVoice = voice;
+        osc.onended = () => {
+          if (activeVoice === voice) activeVoice = null;
+        };
+      }
+
+      function toggleMute() {
+        ensureAudio();
+        isMuted = !isMuted;
+        if (audioCtx && masterGain) {
+          const now = audioCtx.currentTime;
+          if (isMuted) stealActiveVoice(now);
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+          masterGain.gain.linearRampToValueAtTime(isMuted ? 0 : MASTER_VOLUME, now + 0.015);
+        }
+        soundBtn.classList.toggle("is-muted", isMuted);
+        soundBtn.setAttribute("aria-pressed", String(isMuted));
+        soundBtn.setAttribute("aria-label", isMuted ? "Unmute sound" : "Mute sound");
+        soundBtn.title = isMuted ? "Sound Off" : "Sound On";
+      }
 
       const emptyGrid = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
 
@@ -948,12 +1169,20 @@
 
         updateHud(gained);
 
-        // Check Win (once per run) or Game Over
+        // Check Win (once per run) or Game Over, and trigger blended audio
         if (!hasWonRun && merges.some(m => m.mergedTile.value === 2048)) {
           hasWonRun = true;
           setOverlay("win");
+          playWinSound();
         } else if (!hasAvailableMove()) {
           setOverlay("gameover");
+          playGameOverSound();
+        } else if (merges.length > 0) {
+          let maxMergedValue = 0;
+          for (const m of merges) {
+            if (m.mergedTile.value > maxMergedValue) maxMergedValue = m.mergedTile.value;
+          }
+          playMergeSound(maxMergedValue, merges.length);
         }
       }
 
@@ -978,7 +1207,10 @@
         if (e.key.startsWith("Arrow")) e.preventDefault();
         if (e.repeat) return;
         const dir = KEY_TO_DIR[e.key];
-        if (dir) move(dir);
+        if (dir) {
+          ensureAudio();
+          move(dir);
+        }
       });
 
       // Pointer / Touch Swipes (24px threshold)
@@ -987,6 +1219,7 @@
       let startY = 0;
 
       boardWrap.addEventListener("pointerdown", (e) => {
+        ensureAudio();
         if (overlayMode || activePointerId !== null) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         activePointerId = e.pointerId;
@@ -1010,10 +1243,11 @@
       });
 
       // Buttons
-      newBtn.addEventListener("click", newGame);
-      overlayNewBtn.addEventListener("click", newGame);
-      undoBtn.addEventListener("click", undo);
-      keepGoingBtn.addEventListener("click", () => setOverlay(null));
+      soundBtn.addEventListener("click", toggleMute);
+      newBtn.addEventListener("click", () => { ensureAudio(); newGame(); });
+      overlayNewBtn.addEventListener("click", () => { ensureAudio(); newGame(); });
+      undoBtn.addEventListener("click", () => { ensureAudio(); undo(); });
+      keepGoingBtn.addEventListener("click", () => { ensureAudio(); setOverlay(null); });
 
       newGame();
     })();

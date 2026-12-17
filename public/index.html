@@ -1401,18 +1401,30 @@
         const runTimeMs = Math.round(shownMs);
         const canBeatPb = isBetterThanSessionBest(score, getHighestTile(), runTimeMs);
         if (hasSubmittedRun) {
+          submitForm.hidden = false;
+          submitForm.style.display = "";
+          guestNameInput.disabled = false;
           submitScoreBtn.disabled = true;
           if (!submitStatusEl.textContent) {
             submitStatusEl.textContent = "Score already submitted for this run.";
             submitStatusEl.className = "submit-status is-ok";
           }
         } else if (isSubmitting) {
+          submitForm.hidden = false;
+          submitForm.style.display = "";
+          guestNameInput.disabled = true;
           submitScoreBtn.disabled = true;
         } else if (!canBeatPb) {
+          submitForm.hidden = true;
+          submitForm.style.display = "none";
+          guestNameInput.disabled = true;
           submitScoreBtn.disabled = true;
           submitStatusEl.textContent = "Not a new personal best \u2014 beat your record to submit.";
           submitStatusEl.className = "submit-status";
         } else {
+          submitForm.hidden = false;
+          submitForm.style.display = "";
+          guestNameInput.disabled = false;
           submitScoreBtn.disabled = false;
         }
         if (mode === "win") {
@@ -1632,6 +1644,9 @@
         const runBestTile = getHighestTile();
         const runTimeMs = Math.round(winTimeMs !== null ? winTimeMs : elapsedMs);
         if (!isBetterThanSessionBest(score, runBestTile, runTimeMs)) {
+          submitForm.hidden = true;
+          submitForm.style.display = "none";
+          guestNameInput.disabled = true;
           submitScoreBtn.disabled = true;
           submitStatusEl.textContent = "Not a new personal best \u2014 beat your record to submit.";
           submitStatusEl.className = "submit-status";
@@ -1650,6 +1665,7 @@
         const playerToken = getPlayerToken();
         lastGuestName = name;
         isSubmitting = true;
+        guestNameInput.disabled = true;
         submitScoreBtn.disabled = true;
         submitStatusEl.textContent = "Submitting...";
         submitStatusEl.className = "submit-status";
@@ -1671,6 +1687,7 @@
           if (submitRunId !== runId) return;
           isSubmitting = false;
           if (!res.ok || !data.ok) {
+            guestNameInput.disabled = false;
             submitScoreBtn.disabled = false;
             submitStatusEl.textContent = data && data.error ? data.error : "Submit failed.";
             submitStatusEl.className = "submit-status is-err";
@@ -1682,6 +1699,7 @@
             bestSubmittedTime =
               bestSubmittedTime === null ? runTimeMs : Math.min(bestSubmittedTime, runTimeMs);
           }
+          guestNameInput.disabled = false;
           submitScoreBtn.disabled = true;
           submitStatusEl.textContent = data.rank
             ? `Submitted! Current Score Rank: #${data.rank}`
@@ -1690,6 +1708,7 @@
         } catch {
           if (submitRunId !== runId) return;
           isSubmitting = false;
+          guestNameInput.disabled = false;
           submitScoreBtn.disabled = false;
           submitStatusEl.textContent = "Network error while submitting.";
           submitStatusEl.className = "submit-status is-err";
@@ -1711,6 +1730,9 @@
         isNewFastest2048Run = false;
         hasSubmittedRun = false;
         isSubmitting = false;
+        submitForm.hidden = false;
+        submitForm.style.display = "";
+        guestNameInput.disabled = false;
         submitScoreBtn.disabled = false;
         submitStatusEl.textContent = "";
         submitStatusEl.className = "submit-status";
